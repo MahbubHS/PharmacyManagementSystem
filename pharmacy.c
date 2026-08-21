@@ -926,7 +926,7 @@ void dashboard(void)
             maximumStock = medicines[i].stock;
     }
 
-    printf("\n============= ASCII DASHBOARD =============\n");
+    printf("\n================ DASHBOARD ================\n");
     printf("Medicines: %d | Stock units: %d | Out of stock: %d\n", medicineCount, totalStock, outOfStock);
     for (int i = 0; i < medicineCount; i++)
     {
@@ -937,7 +937,17 @@ void dashboard(void)
         putchar('\n');
     }
     printf("============================================\n");
+
+    printf("\n--------------- SALES REPORT ---------------\n");
+    printf("\n[1] Top Selling Medicine\n");
+    topSellingMedicine();
+    printf("\n[2] Top Customer\n");
+    topCustomer();
+    printf("\n[3] Today's Sales\n");
     salesByPeriod(0);
+    printf("\n[4] Monthly Sales\n");
+    salesByPeriod(1);
+    printf("---------------------------------------------\n");
 }
 
 void managerMenu(void)
@@ -946,9 +956,8 @@ void managerMenu(void)
     do
     {
         printf("\n------ Manager Menu (%s) ------\n", loggedInManager);
-        printf("1. Top Selling Medicine\n2. Top Customer\n3. Today's Sales\n4. Monthly Sales\n");
-        printf("5. Restock Medicine\n6. Add New Medicine\n7. View Inventory\n");
-        printf("8. Search Previous Sales\n9. Return Medicine\n10. ASCII Dashboard\n11. Logout\nChoice: ");
+        printf("1. Dashboard\n2. Restock Medicine\n3. Add New Medicine\n4. View Inventory\n");
+        printf("5. Search Previous Sales\n6. Return Medicine\n7. Logout\nChoice: ");
         if (scanf("%d", &choice) != 1)
         {
             clearInput();
@@ -959,42 +968,30 @@ void managerMenu(void)
         switch (choice)
         {
         case 1:
-            topSellingMedicine();
-            break;
-        case 2:
-            topCustomer();
-            break;
-        case 3:
-            salesByPeriod(0);
-            break;
-        case 4:
-            salesByPeriod(1);
-            break;
-        case 5:
-            restockMedicine();
-            break;
-        case 6:
-            addNewMedicine();
-            break;
-        case 7:
-            viewInventory();
-            break;
-        case 8:
-            searchSales();
-            break;
-        case 9:
-            returnMedicine();
-            break;
-        case 10:
             dashboard();
             break;
-        case 11:
+        case 2:
+            restockMedicine();
+            break;
+        case 3:
+            addNewMedicine();
+            break;
+        case 4:
+            viewInventory();
+            break;
+        case 5:
+            searchSales();
+            break;
+        case 6:
+            returnMedicine();
+            break;
+        case 7:
             printf("Logging out.\n");
             break;
         default:
             printf("Invalid choice.\n");
         }
-    } while (choice != 11);
+    } while (choice != 7);
 }
 
 int main(void)

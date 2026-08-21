@@ -83,17 +83,13 @@ Memberships can be edited in `membership.txt` using one `membershipNo|Name` entr
 
 Available after a successful manager login:
 
-1. View the top-selling medicine.
-2. View the top customer.
-3. View today's sales.
-4. View monthly sales.
-5. Restock medicine.
-6. Add a new medicine.
-7. View inventory.
-8. Search previous sales by date or customer name.
-9. Return medicine, restock inventory, and log the return.
-10. View the ASCII dashboard with a stock overview and today's snapshot.
-11. Log out.
+1. View the **Dashboard**, including the top-selling medicine, top customer, today's sales, monthly sales, and stock overview.
+2. Restock medicine.
+3. Add a new medicine.
+4. View inventory.
+5. Search previous sales by date or customer name.
+6. Return medicine, restock inventory, and log the return.
+7. Log out.
 
 ## Notes
 
