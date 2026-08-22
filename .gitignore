@@ -4,3 +4,6 @@ members.txt
 inventory.txt
 sales.txt
 Receipt_*.txt
+manager.txt
+customer_counter.txt
+membership.txt

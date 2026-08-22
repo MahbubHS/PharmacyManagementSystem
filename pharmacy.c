@@ -73,7 +73,7 @@ void getDateTime(char date[], char timeText[])
 void showHeader(void)
 {
     printf("\n========================================\n");
-    printf("          CITY PHARMACY SYSTEM\n");
+    printf("          CITY PHARMACY\n");
     printf("========================================\n");
 }
 
