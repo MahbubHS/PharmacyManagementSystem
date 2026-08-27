@@ -1,1034 +1,1181 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <ctype.h>
 
-#define MAX_MEDICINES 100
-#define MAX_CART 30
-#define MAX_MEMBERS 20
-#define NAME_LEN 60
-#define CATEGORY_LEN 30
-#define LINE_LEN 512
+#define MAX_MEDICINES 40
+#define MAX_MEMBERS 10
+#define MAX_CART 20
+#define MAX_CUSTOMERS 200
 
-#define MEDICINES_FILE "medicines.txt"
-#define MEMBERS_FILE "membership.txt"
-#define MANAGER_FILE "manager.txt"
-#define SALES_FILE "sales.txt"
-#define INVOICES_FILE "invoices.txt"
-#define RETURNS_FILE "returns.txt"
-#define COUNTER_FILE "invoice_counter.txt"
+// Constant separator for display purposes
+#define SEP "------------------------------------------------------------"
 
-typedef struct
+// Separator for inventory display
+#define INV_SEP "----------------------------------------------------------------------------------------"
+
+/* One medicine records */
+struct Medicine
 {
     int id;
-    char name[NAME_LEN];
-    char category[CATEGORY_LEN];
+    char name[30];
+    char category[40];
     float price;
     int stock;
-} Medicine;
+};
 
-typedef struct
+/* shopping cart */
+struct CartItem
 {
     int id;
-    char name[NAME_LEN];
+    char name[30];
     float price;
     int quantity;
     float total;
-} CartItem;
+};
 
-typedef struct
+/* membership user */
+struct Member
 {
-    char number[20];
-    char name[NAME_LEN];
-} Member;
+    char no[10];
+    char name[30];
+};
 
-Medicine medicines[MAX_MEDICINES];
-Member members[MAX_MEMBERS];
-int medicineCount = 0;
-int memberCount = 0;
-char loggedInManager[NAME_LEN] = "";
-
-void clearInput(void)
+/* sales reports */
+struct SaleRecord
 {
-    int character;
-    while ((character = getchar()) != '\n' && character != EOF)
+    int id;
+    char name[30];
+    int qty;
+    float price;
+    float total;
+    char custName[50];
+    char membershipNo[10];
+    char date[15];
+    char time_[10];
+    char payment[20];
+};
+
+/* Function prototypes */
+void loadInventory(struct Medicine medicines[], int *count);
+void saveInventory(struct Medicine medicines[], int count);
+void displayMedicines(struct Medicine medicines[], int n);
+void displayInventory(struct Medicine medicines[], int n);
+int searchMedicineByID(struct Medicine medicines[], int n, int id);
+int searchMedicineByName(struct Medicine medicines[], int n, char name[]);
+void searchMedicine(struct Medicine medicines[], int n);
+void restockMedicine(struct Medicine medicines[], int n);
+void addNewMedicine(struct Medicine medicines[], int *count);
+
+void loadMembers(struct Member members[], int *count);
+int checkMembership(struct Member members[], int n, char no[], char outName[]);
+
+void ensureManagerFile(void);
+int managerLogin(void);
+
+void purchaseMedicine(struct Medicine medicines[], int n, struct Member members[], int memberCount);
+void generateBill(struct CartItem cart[], int cartCount, float subtotal, char customerName[], char membershipNo[], int isMember, char paymentMethod[], int customerID);
+void saveReceipt(struct CartItem cart[], int cartCount, float subtotal, float membershipDiscount, float bulkDiscount, float vat, float netPayable, int totalQty, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[], int customerID);
+void logSale(struct CartItem cart[], int cartCount, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[]);
+void getPaymentMethod(char paymentMethod[]);
+void getDateTimeStrings(char dateStr[], char timeStr[], char monthYearStr[]);
+
+int readSaleRecord(FILE *fp, struct SaleRecord *rec);
+
+void searchPreviousSales(void);
+void returnMedicine(struct Medicine medicines[], int n);
+void showDashboard(struct Medicine medicines[], int n);
+
+void customerMenu(struct Medicine medicines[], int n, struct Member members[], int memberCount);
+void managerMenu(struct Medicine medicines[], int *count);
+void flushInput(void);
+
+int getNextCustomerID(void);
+
+int main()
+{
+    /* Medicine list */
+    struct Medicine medicines[MAX_MEDICINES] = {
+        {101, "Napa", "Painkiller (Paracetamol 500mg)", 1.20, 300},
+        {102, "Napa Extra", "Painkiller (Paracetamol 500mg)", 1.50, 250},
+        {103, "Ace", "Painkiller (Paracetamol 500mg)", 1.20, 200},
+        {104, "Seclo", "Gastric (Omeprazole 20mg)", 6.00, 150},
+        {105, "Sergel", "Gastric (Esomeprazole 40mg)", 7.00, 150},
+        {106, "Histacin", "Antihistamine (Diphenhydramine)", 0.80, 200},
+        {107, "Fexo", "Antihistamine (Fexofenadine 120mg)", 8.00, 120},
+        {108, "Monas", "Allergy/Asthma (Montelukast 10mg)", 12.00, 100},
+        {109, "ORS", "Rehydration (Saline)", 6.00, 300},
+        {110, "Omidon", "Antiemetic (Domperidone 10mg)", 2.50, 150},
+        {111, "Zimax", "Antibiotic (Azithromycin 500mg)", 35.00, 100},
+        {112, "Filmet", "Antibiotic (Metronidazole 400mg)", 2.50, 150},
+        {113, "Cetirizine", "Antihistamine (Cetirizine 10mg)", 1.00, 200},
+        {114, "Napa Syrup", "Painkiller (Paracetamol 120mg/5ml)", 35.00, 60},
+        {115, "Providin Ointment", "Antiseptic (Povidone-Iodine 10%)", 45.00, 50},
+        {116, "Savlon Liquid", "Antiseptic (Cetrimide 0.5%)", 95.00, 40},
+        {117, "Aristozyme Syrup", "Supplement (Digestive Enzymes)", 90.00, 40},
+        {118, "Neopa Suppository", "Painkiller (Paracetamol 125mg)", 10.00, 80},
+        {119, "Losectil", "Gastric (Omeprazole 20mg)", 6.00, 120},
+        {120, "Loratadine", "Antihistamine (Loratadine 10mg)", 2.00, 150}};
+    int medicineCount = 20;
+
+    struct Member members[MAX_MEMBERS];
+    int memberCount = 0;
+
+    int choice, scanResult;
+
+    loadInventory(medicines, &medicineCount);
+    loadMembers(members, &memberCount);
+    ensureManagerFile();
+
+    printf("=====================================\n");
+    printf("    PHARMACY MANAGEMENT SYSTEM\n");
+    printf("          City Pharmacy\n");
+    printf("=====================================\n");
+
+    do
     {
+        printf("\nMain Menu:\n");
+        printf("1. Customer\n");
+        printf("2. Manager\n");
+        printf("3. Exit\n");
+        printf("Enter Choice: ");
+        scanResult = scanf("%d", &choice);
+        if (scanResult != 1)
+        {
+            printf("Invalid Menu Choice.\n");
+            flushInput();
+            choice = 0;
+            continue;
+        }
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            customerMenu(medicines, medicineCount, members, memberCount);
+            break;
+        case 2:
+            if (managerLogin())
+            {
+                printf("\nLogin successful. Welcome, Manager!\n");
+                managerMenu(medicines, &medicineCount);
+            }
+            else
+            {
+                printf("\nInvalid username or password. Access denied.\n");
+            }
+            break;
+        case 3:
+            printf("\nThank You for Using Pharmacy Management System.\n");
+            break;
+        default:
+            printf("Invalid Menu Choice. Please try again.\n");
+        }
+    } while (choice != 3);
+
+    return 0;
+}
+
+void flushInput(void)
+{
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF)
+    { /* discard */ }
+}
+
+
+/* CUSTOMER MENU */
+void customerMenu(struct Medicine medicines[], int n, struct Member members[], int memberCount)
+{
+    int choice, scanResult;
+    int inMenu = 1;
+
+    while (inMenu)
+    {
+        printf("\n------ Customer Menu ------\n");
+        printf("1. Display Medicines\n");
+        printf("2. Search Medicine\n");
+        printf("3. Purchase Medicine\n");
+        printf("4. Back to Main Menu\n");
+        printf("Enter Choice: ");
+        scanResult = scanf("%d", &choice);
+        if (scanResult != 1)
+        {
+            printf("Invalid Menu Choice.\n");
+            flushInput();
+            continue;
+        }
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            displayMedicines(medicines, n);
+            break;
+        case 2:
+            searchMedicine(medicines, n);
+            break;
+        case 3:
+            purchaseMedicine(medicines, n, members, memberCount);
+            break;
+        case 4:
+            inMenu = 0;
+            break;
+        default:
+            printf("Invalid Menu Choice. Please try again.\n");
+        }
     }
 }
 
-void removeNewline(char text[])
+/* MANAGER MENU */
+void managerMenu(struct Medicine medicines[], int *count)
 {
-    text[strcspn(text, "\r\n")] = '\0';
+    int choice, scanResult;
+    int inMenu = 1;
+
+    while (inMenu)
+    {
+        printf("\n------ Manager Menu ------\n");
+        printf("1. Restock Medicine\n");
+        printf("2. Add New Medicine\n");
+        printf("3. View Inventory\n");
+        printf("4. Search Previous Sales\n");
+        printf("5. Return Medicine\n");
+        printf("6. Dashboard\n");
+        printf("7. Logout\n");
+        printf("Enter Choice: ");
+        scanResult = scanf("%d", &choice);
+        if (scanResult != 1)
+        {
+            printf("Invalid Menu Choice.\n");
+            flushInput();
+            continue;
+        }
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            restockMedicine(medicines, *count);
+            break;
+        case 2:
+            addNewMedicine(medicines, count);
+            break;
+        case 3:
+            displayInventory(medicines, *count);
+            break;
+        case 4:
+            searchPreviousSales();
+            break;
+        case 5:
+            returnMedicine(medicines, *count);
+            break;
+        case 6:
+            showDashboard(medicines, *count);
+            break;
+        case 7:
+            inMenu = 0;
+            printf("Logging out...\n");
+            break;
+        default:
+            printf("Invalid Menu Choice. Please try again.\n");
+        }
+    }
 }
 
-void getDateTime(char date[], char timeText[])
+/* Inventory – load / save */
+void loadInventory(struct Medicine medicines[], int *count)
 {
-    time_t currentTime = time(NULL);
-    struct tm *local = localtime(&currentTime);
+    FILE *fp = fopen("inventory.txt", "r");
+    int i;
 
-    strftime(date, 20, "%Y-%m-%d", local);
-    strftime(timeText, 20, "%H:%M:%S", local);
+    if (fp == NULL)
+    {
+        saveInventory(medicines, *count);
+        return;
+    }
+
+    i = 0;
+    while (i < MAX_MEDICINES &&
+           fscanf(fp, "%d,%29[^,],%39[^,],%f,%d\n",
+                  &medicines[i].id, medicines[i].name, medicines[i].category,
+                  &medicines[i].price, &medicines[i].stock) == 5)
+    {
+        i++;
+    }
+    fclose(fp);
+
+    if (i > 0)
+        *count = i;
 }
 
-void showHeader(void)
+void saveInventory(struct Medicine medicines[], int count)
 {
-    printf("\n========================================\n");
-    printf("          CITY PHARMACY\n");
-    printf("========================================\n");
+    FILE *fp = fopen("inventory.txt", "w");
+    int i;
+
+    if (fp == NULL)
+    {
+        printf("Error saving inventory file.\n");
+        return;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        fprintf(fp, "%d,%s,%s,%.2f,%d\n",
+                medicines[i].id, medicines[i].name, medicines[i].category,
+                medicines[i].price, medicines[i].stock);
+    }
+    fclose(fp);
 }
 
-int medicineIndexById(int id)
+/* Display Medicines */
+void displayMedicines(struct Medicine medicines[], int n)
 {
-    for (int i = 0; i < medicineCount; i++)
+    int i;
+    printf("\n%-6s %-22s %-40s %-10s %-12s\n", "ID", "Name", "Category", "Price", "Stock");
+    printf(INV_SEP "\n");
+    for (i = 0; i < n; i++)
+    {
+        printf("%-6d %-22s %-40s %-10.2f", medicines[i].id, medicines[i].name,
+               medicines[i].category, medicines[i].price);
+        if (medicines[i].stock == 0)
+            printf(" %-12s\n", "Out of Stock");
+        else
+            printf(" %-12d\n", medicines[i].stock);
+    }
+}
+
+void displayInventory(struct Medicine medicines[], int n)
+{
+    printf("\n---- Current Inventory ----\n");
+    displayMedicines(medicines, n);
+}
+
+int searchMedicineByID(struct Medicine medicines[], int n, int id)
+{
+    for (int i = 0; i < n; i++)
     {
         if (medicines[i].id == id)
-        {
             return i;
-        }
     }
     return -1;
 }
 
-int medicineIndexByName(const char name[])
+void toLower(char *s)
 {
-    for (int i = 0; i < medicineCount; i++)
+    while (*s)
     {
-        if (strstr(medicines[i].name, name) != NULL)
-        {
+        *s = tolower(*s);
+        ++s;
+    }
+}
+
+int searchMedicineByName(struct Medicine medicines[], int n, char name[])
+{
+    char lowerName[30], lowerMed[30];
+    strcpy(lowerName, name);
+    toLower(lowerName);
+
+    for (int i = 0; i < n; i++)
+    {
+        strcpy(lowerMed, medicines[i].name);
+        toLower(lowerMed);
+        if (strcmp(lowerMed, lowerName) == 0)
             return i;
-        }
     }
     return -1;
 }
 
-void saveMedicines(void)
+void searchMedicine(struct Medicine medicines[], int n)
 {
-    FILE *file = fopen(MEDICINES_FILE, "w");
-    if (file == NULL)
+    int choice, id, index;
+    char name[30];
+
+    printf("\nSearch by:\n1. Medicine ID\n2. Medicine Name\nEnter Choice: ");
+    scanf("%d", &choice);
+
+    if (choice == 1)
     {
-        printf("Could not save the medicine file.\n");
+        printf("Enter Medicine ID: ");
+        scanf("%d", &id);
+        index = searchMedicineByID(medicines, n, id);
+    }
+    else if (choice == 2)
+    {
+        printf("Enter Medicine Name: ");
+        flushInput();
+        fgets(name, sizeof(name), stdin);
+        name[strcspn(name, "\n")] = '\0';
+        index = searchMedicineByName(medicines, n, name);
+    }
+    else
+    {
+        printf("Invalid Choice.\n");
         return;
     }
 
-    for (int i = 0; i < medicineCount; i++)
+    if (index == -1)
     {
-        fprintf(file, "%d|%s|%s|%.2f|%d\n", medicines[i].id, medicines[i].name,
-                medicines[i].category, medicines[i].price, medicines[i].stock);
+        printf("Medicine not found.\n");
     }
-    fclose(file);
+    else
+    {
+        printf("\nID: %d\n", medicines[index].id);
+        printf("Name: %s\n", medicines[index].name);
+        printf("Category: %s\n", medicines[index].category);
+        printf("Price: %.2f\n", medicines[index].price);
+        if (medicines[index].stock == 0)
+            printf("Stock: Out of Stock\n");
+        else
+            printf("Stock: %d\n", medicines[index].stock);
+    }
 }
 
-void loadMedicines(void)
+void restockMedicine(struct Medicine medicines[], int n)
 {
-    FILE *file = fopen(MEDICINES_FILE, "r");
-    medicineCount = 0;
+    int id, qty, index;
+    printf("\nEnter Medicine ID to Restock: ");
+    scanf("%d", &id);
 
-    if (file == NULL)
+    index = searchMedicineByID(medicines, n, id);
+    if (index == -1)
     {
-        Medicine defaults[] = {
-            {101, "Napa (Paracetamol 500mg)", "Painkiller", 1.20f, 300},
-            {102, "Napa Extra (Para+Caffeine)", "Painkiller", 1.50f, 250},
-            {103, "Ace (Paracetamol 500mg)", "Painkiller", 1.20f, 200},
-            {104, "Seclo (Omeprazole 20mg)", "Gastric", 6.00f, 150},
-            {105, "Sergel (Esomeprazole 20mg)", "Gastric", 7.00f, 150},
-            {106, "Histacin (Chlorpheniramine)", "Antihistamine", 0.80f, 200},
-            {107, "Fexo (Fexofenadine 120mg)", "Antihistamine", 8.00f, 120},
-            {108, "Monas (Montelukast 10mg)", "Allergy/Asthma", 12.00f, 100},
-            {109, "ORS (Oral Saline)", "Rehydration", 6.00f, 300},
-            {110, "Omidon (Domperidone 10mg)", "Antiemetic", 2.50f, 150},
-            {111, "Zimax (Azithromycin 500mg)", "Antibiotic", 35.00f, 100},
-            {112, "Filmet (Metronidazole 400mg)", "Antibiotic", 2.50f, 150},
-            {113, "Cetrizin (Cetirizine 10mg)", "Antihistamine", 1.00f, 200},
-            {114, "Napa Syrup (Paracetamol Syrup)", "Painkiller", 35.00f, 60},
-            {115, "Providin Ointment (Antiseptic)", "Antiseptic", 45.00f, 50},
-            {116, "Savlon Antiseptic Liquid", "Antiseptic", 95.00f, 40},
-            {117, "Aristozyme Syrup (Appetite)", "Supplement", 90.00f, 40},
-            {118, "Neopa Suppository", "Painkiller", 10.00f, 80},
-            {119, "Losectil (Omeprazole 20mg)", "Gastric", 6.00f, 120},
-            {120, "Antihist (Loratadine 10mg)", "Antihistamine", 2.00f, 150}};
-
-        medicineCount = (int)(sizeof(defaults) / sizeof(defaults[0]));
-        for (int i = 0; i < medicineCount; i++)
-        {
-            medicines[i] = defaults[i];
-        }
-        saveMedicines();
+        printf("Invalid Medicine ID.\n");
         return;
     }
 
-    char line[LINE_LEN];
-    while (medicineCount < MAX_MEDICINES && fgets(line, sizeof(line), file) != NULL)
+    printf("Enter Quantity to Add: ");
+    scanf("%d", &qty);
+
+    if (qty <= 0)
     {
-        Medicine medicine;
-        if (sscanf(line, "%d|%59[^|]|%29[^|]|%f|%d", &medicine.id, medicine.name,
-                   medicine.category, &medicine.price, &medicine.stock) == 5)
-        {
-            medicines[medicineCount++] = medicine;
-        }
+        printf("Quantity must be positive.\n");
+        return;
     }
-    fclose(file);
+
+    medicines[index].stock += qty;
+    saveInventory(medicines, n);
+    printf("Stock updated. New Stock for %s: %d\n", medicines[index].name, medicines[index].stock);
 }
 
-void loadMembers(void)
+void addNewMedicine(struct Medicine medicines[], int *count)
 {
-    FILE *file = fopen(MEMBERS_FILE, "r");
-    memberCount = 0;
+    struct Medicine m;
 
-    if (file == NULL)
+    if (*count >= MAX_MEDICINES)
     {
-        Member defaults[] = {{"1001", "Saad"}, {"1002", "Mawa"}, {"1003", "Abir"}, {"1004", "Abrar Hasan"}};
-        memberCount = (int)(sizeof(defaults) / sizeof(defaults[0]));
-        for (int i = 0; i < memberCount; i++)
-        {
+        printf("Inventory is full. Cannot add more medicines.\n");
+        return;
+    }
+
+    printf("\nEnter New Medicine ID: ");
+    scanf("%d", &m.id);
+
+    if (searchMedicineByID(medicines, *count, m.id) != -1)
+    {
+        printf("A medicine with this ID already exists. Use Restock instead.\n");
+        return;
+    }
+
+    flushInput();
+    printf("Enter Medicine Name: ");
+    fgets(m.name, sizeof(m.name), stdin);
+    m.name[strcspn(m.name, "\n")] = '\0';
+    if (strlen(m.name) == 0)
+    {
+        printf("Medicine name cannot be empty.\n");
+        return;
+    }
+
+    printf("Enter Category (e.g. Painkiller, Antibiotic, Gastric): ");
+    fgets(m.category, sizeof(m.category), stdin);
+    m.category[strcspn(m.category, "\n")] = '\0';
+
+    printf("Enter Unit Price: ");
+    if (scanf("%f", &m.price) != 1 || m.price < 0)
+    {
+        printf("Invalid Price.\n");
+        return;
+    }
+
+    printf("Enter Initial Stock: ");
+    if (scanf("%d", &m.stock) != 1 || m.stock < 0)
+    {
+        printf("Invalid Stock.\n");
+        return;
+    }
+    flushInput();
+
+    medicines[*count] = m;
+    (*count)++;
+    saveInventory(medicines, *count);
+    printf("New medicine \"%s\" added successfully.\n", m.name);
+}
+
+/* Membership */
+void loadMembers(struct Member members[], int *count)
+{
+    FILE *fp = fopen("membership.txt", "r");
+    int i;
+
+    if (fp == NULL)
+    {
+        struct Member defaults[] = {
+            {"0111", "Saad"},
+            {"0222", "Mawa"},
+            {"0333", "Abir"},
+            {"0444", "Abrar Hasan"}};
+        int n = sizeof(defaults) / sizeof(defaults[0]);
+        for (i = 0; i < n && i < MAX_MEMBERS; i++)
             members[i] = defaults[i];
-        }
+        *count = n;
 
-        file = fopen(MEMBERS_FILE, "w");
-        if (file != NULL)
+        fp = fopen("membership.txt", "w");
+        if (fp != NULL)
         {
-            for (int i = 0; i < memberCount; i++)
-            {
-                fprintf(file, "%s|%s\n", members[i].number, members[i].name);
-            }
-            fclose(file);
+            for (i = 0; i < *count; i++)
+                fprintf(fp, "%s,%s\n", members[i].no, members[i].name);
+            fclose(fp);
         }
         return;
     }
 
-    char line[LINE_LEN];
-    while (memberCount < MAX_MEMBERS && fgets(line, sizeof(line), file) != NULL)
+    i = 0;
+    while (i < MAX_MEMBERS &&
+           fscanf(fp, "%9[^,],%29[^\n]\n", members[i].no, members[i].name) == 2)
     {
-        Member member;
-        if (sscanf(line, "%19[^|]|%59[^\n]", member.number, member.name) == 2)
-        {
-            members[memberCount++] = member;
-        }
+        i++;
     }
-    fclose(file);
+    fclose(fp);
+    *count = i;
 }
 
-void createManagerFile(void)
+int checkMembership(struct Member members[], int n, char no[], char outName[])
 {
-    FILE *file = fopen(MANAGER_FILE, "r");
-    if (file != NULL)
+    for (int i = 0; i < n; i++)
     {
-        fclose(file);
+        if (strcmp(members[i].no, no) == 0)
+        {
+            strcpy(outName, members[i].name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Manager Login */
+void ensureManagerFile(void)
+{
+    FILE *fp = fopen("manager.txt", "r");
+    if (fp != NULL)
+    {
+        fclose(fp);
         return;
     }
-
-    file = fopen(MANAGER_FILE, "w");
-    if (file != NULL)
+    fp = fopen("manager.txt", "w");
+    if (fp != NULL)
     {
-        fprintf(file, "admin|admin123\n");
-        fclose(file);
+        fprintf(fp, "admin,admin123\n");
+        fclose(fp);
     }
 }
 
 int managerLogin(void)
 {
-    char username[NAME_LEN];
-    char password[NAME_LEN];
-    char line[LINE_LEN];
-    char storedUsername[NAME_LEN];
-    char storedPassword[NAME_LEN];
-    FILE *file;
+    char userInput[30], passInput[30];
+    char storedUser[30], storedPass[30];
+    FILE *fp;
 
-    createManagerFile();
-    printf("\n----- Manager Login -----\nUsername: ");
-    fgets(username, sizeof(username), stdin);
-    removeNewline(username);
+    printf("\n----- Manager Login -----\n");
+    printf("Username: ");
+    fgets(userInput, sizeof(userInput), stdin);
+    userInput[strcspn(userInput, "\n")] = '\0';
+
     printf("Password: ");
-    fgets(password, sizeof(password), stdin);
-    removeNewline(password);
+    fgets(passInput, sizeof(passInput), stdin);
+    passInput[strcspn(passInput, "\n")] = '\0';
 
-    file = fopen(MANAGER_FILE, "r");
-    if (file == NULL)
-    {
+    fp = fopen("manager.txt", "r");
+    if (fp == NULL)
         return 0;
-    }
 
-    while (fgets(line, sizeof(line), file) != NULL)
+    while (fscanf(fp, "%29[^,],%29[^\n]\n", storedUser, storedPass) == 2)
     {
-        if (sscanf(line, "%59[^|]|%59[^\n]", storedUsername, storedPassword) == 2 &&
-            strcmp(username, storedUsername) == 0 && strcmp(password, storedPassword) == 0)
+        if (strcmp(storedUser, userInput) == 0 && strcmp(storedPass, passInput) == 0)
         {
-            strcpy(loggedInManager, username);
-            fclose(file);
+            fclose(fp);
             return 1;
         }
     }
-    fclose(file);
+    fclose(fp);
     return 0;
 }
 
-int nextInvoiceNumber(void)
+/* Purchase / Billing */
+int getNextCustomerID(void)
 {
-    FILE *file = fopen(COUNTER_FILE, "r");
-    int number = 1001;
-
-    if (file != NULL)
+    int id = 1;
+    FILE *fp = fopen("customer_counter.txt", "r");
+    if (fp != NULL)
     {
-        fscanf(file, "%d", &number);
-        fclose(file);
+        fscanf(fp, "%d", &id);
+        fclose(fp);
+        id++;
     }
-
-    file = fopen(COUNTER_FILE, "w");
-    if (file != NULL)
+    fp = fopen("customer_counter.txt", "w");
+    if (fp != NULL)
     {
-        fprintf(file, "%d\n", number + 1);
-        fclose(file);
+        fprintf(fp, "%d", id);
+        fclose(fp);
     }
-    return number;
+    return id;
 }
 
-void displayMedicines(void)
+void purchaseMedicine(struct Medicine medicines[], int n, struct Member members[], int memberCount)
 {
-    printf("\n%-5s %-32s %-16s %-10s %-10s\n", "ID", "Name", "Category", "Price", "Stock");
-    printf("--------------------------------------------------------------------------\n");
-    for (int i = 0; i < medicineCount; i++)
+    struct CartItem cart[MAX_CART];
+    int cartCount = 0;
+    char customerName[50];
+    char membershipNo[10];
+    char memberName[30];
+    char paymentMethod[20];
+    char choice;
+    int id, qty, index;
+    int idResult, qtyResult;
+    float subtotal = 0;
+    int isMember = 0;
+
+    printf("\nEnter Customer Name: ");
+    do
     {
-        printf("%-5d %-32s %-16s %-10.2f ", medicines[i].id, medicines[i].name,
-               medicines[i].category, medicines[i].price);
-        if (medicines[i].stock == 0)
+        fgets(customerName, sizeof(customerName), stdin);
+        customerName[strcspn(customerName, "\n")] = '\0';
+        if (strlen(customerName) == 0)
+            printf("Customer name cannot be empty. \nEnter Customer Name: ");
+    } while (strlen(customerName) == 0);
+
+    printf("Enter Membership Number (or 0 if none): ");
+    fgets(membershipNo, sizeof(membershipNo), stdin);
+    membershipNo[strcspn(membershipNo, "\n")] = '\0';
+
+    if (checkMembership(members, memberCount, membershipNo, memberName))
+    {
+        isMember = 1;
+        printf("Membership verified: Welcome back, %s! (5%% discount applies)\n", memberName);
+    }
+
+    do
+    {
+        do
         {
-            printf("Out of Stock\n");
+            printf("\nMedicine ID: ");
+            idResult = scanf("%d", &id);
+            if (idResult != 1)
+            {
+                printf("Invalid input.\n");
+                flushInput();
+                continue;
+            }
+
+            index = searchMedicineByID(medicines, n, id);
+            if (index == -1)
+            {
+                printf("Invalid Medicine ID. Try again.\n");
+                continue;
+            }
+
+            printf("Quantity: ");
+            qtyResult = scanf("%d", &qty);
+            if (qtyResult != 1)
+            {
+                printf("Invalid input.\n");
+                flushInput();
+                continue;
+            }
+
+            if (qty <= 0)
+            {
+                printf("Quantity must be greater than zero.\n");
+                continue;
+            }
+            if (qty > medicines[index].stock)
+            {
+                printf("Quantity exceeds available stock (%d). Try again.\n", medicines[index].stock);
+                continue;
+            }
+            break;
+        } while (1);
+
+        if (cartCount < MAX_CART)
+        {
+            cart[cartCount].id = medicines[index].id;
+            strcpy(cart[cartCount].name, medicines[index].name);
+            cart[cartCount].price = medicines[index].price;
+            cart[cartCount].quantity = qty;
+            cart[cartCount].total = qty * medicines[index].price;
+            subtotal += cart[cartCount].total;
+            cartCount++;
+            medicines[index].stock -= qty;
         }
         else
         {
-            printf("%-10d\n", medicines[i].stock);
-        }
-    }
-}
-
-void searchMedicine(void)
-{
-    int choice;
-    printf("\nSearch by:\n1. Medicine ID\n2. Medicine Name\nEnter Choice: ");
-    if (scanf("%d", &choice) != 1)
-    {
-        clearInput();
-        printf("Invalid input.\n");
-        return;
-    }
-    clearInput();
-
-    int index = -1;
-    if (choice == 1)
-    {
-        int id;
-        printf("Enter Medicine ID: ");
-        if (scanf("%d", &id) == 1)
-        {
-            index = medicineIndexById(id);
-        }
-        clearInput();
-    }
-    else if (choice == 2)
-    {
-        char name[NAME_LEN];
-        printf("Enter Medicine Name or part of name: ");
-        fgets(name, sizeof(name), stdin);
-        removeNewline(name);
-        index = medicineIndexByName(name);
-    }
-    else
-    {
-        printf("Invalid choice.\n");
-        return;
-    }
-
-    if (index == -1)
-    {
-        printf("Medicine not found.\n");
-        return;
-    }
-    printf("\nID: %d\nName: %s\nCategory: %s\nPrice: %.2f\nStock: %d\n",
-           medicines[index].id, medicines[index].name, medicines[index].category,
-           medicines[index].price, medicines[index].stock);
-}
-
-int memberIndexByNumber(const char number[])
-{
-    for (int i = 0; i < memberCount; i++)
-    {
-        if (strcmp(members[i].number, number) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
-}
-
-void choosePayment(char payment[])
-{
-    int choice;
-    printf("\nPayment Method:\n1. Cash\n2. Card\n3. Mobile Banking\nEnter Choice: ");
-    if (scanf("%d", &choice) != 1)
-    {
-        clearInput();
-        choice = 1;
-    }
-    else
-    {
-        clearInput();
-    }
-
-    if (choice == 2)
-        strcpy(payment, "Card");
-    else if (choice == 3)
-        strcpy(payment, "Mobile Banking");
-    else
-        strcpy(payment, "Cash");
-}
-
-void writeReceipt(int invoiceNumber, const char customer[], const char membership[],
-                  CartItem cart[], int cartCount, float subtotal, float discount,
-                  float vat, float payable, const char payment[], const char date[],
-                  const char timeText[])
-{
-    char filename[80];
-    sprintf(filename, "Receipt_%d.txt", invoiceNumber);
-    FILE *file = fopen(filename, "w");
-
-    if (file == NULL)
-    {
-        printf("Could not save receipt.\n");
-        return;
-    }
-
-    fprintf(file, "------------- CITY PHARMACY -------------\n");
-    fprintf(file, "Invoice: %d\nDate: %s %s\nCustomer: %s\n", invoiceNumber, date, timeText, customer);
-    fprintf(file, "Membership: %s\nPayment: %s\n", membership[0] ? membership : "None", payment);
-    fprintf(file, "------------------------------------------\n");
-    for (int i = 0; i < cartCount; i++)
-    {
-        fprintf(file, "%s | %d x %.2f = %.2f\n", cart[i].name, cart[i].quantity,
-                cart[i].price, cart[i].total);
-    }
-    fprintf(file, "------------------------------------------\n");
-    fprintf(file, "Subtotal: %.2f\nDiscount: %.2f\nVAT: %.2f\nNet Payable: %.2f\n",
-            subtotal, discount, vat, payable);
-    fclose(file);
-    printf("Receipt saved to %s\n", filename);
-}
-
-void logSale(int invoiceNumber, const char date[], const char timeText[], const char customer[],
-             const char membership[], CartItem cart[], int cartCount, float subtotal,
-             float discount, float vat, float payable, const char payment[])
-{
-    FILE *sales = fopen(SALES_FILE, "a");
-    if (sales != NULL)
-    {
-        for (int i = 0; i < cartCount; i++)
-        {
-            fprintf(sales, "%d|%s|%s|%s|%s|%d|%s|%d|%.2f|%.2f|%s\n", invoiceNumber,
-                    date, timeText, customer, membership, cart[i].id, cart[i].name,
-                    cart[i].quantity, cart[i].price, cart[i].total, payment);
-        }
-        fclose(sales);
-    }
-
-    FILE *invoices = fopen(INVOICES_FILE, "a");
-    if (invoices != NULL)
-    {
-        fprintf(invoices, "%d|%s|%s|%s|%s|%.2f|%.2f|%.2f|%.2f|%s\n", invoiceNumber,
-                date, timeText, customer, membership, subtotal, discount, vat, payable, payment);
-        fclose(invoices);
-    }
-}
-
-void purchaseMedicine(void)
-{
-    char customer[NAME_LEN];
-    char membership[20] = "";
-    CartItem cart[MAX_CART];
-    int cartCount = 0;
-    char more = 'Y';
-
-    printf("\nCustomer Name: ");
-    fgets(customer, sizeof(customer), stdin);
-    removeNewline(customer);
-    while (strlen(customer) == 0)
-    {
-        printf("Customer name cannot be empty. Try again: ");
-        fgets(customer, sizeof(customer), stdin);
-        removeNewline(customer);
-    }
-
-    printf("Membership Number (blank if none): ");
-    fgets(membership, sizeof(membership), stdin);
-    removeNewline(membership);
-
-    int member = memberIndexByNumber(membership) != -1;
-    if (strlen(membership) > 0 && !member)
-    {
-        printf("Membership number not found. No membership discount will apply.\n");
-        membership[0] = '\0';
-    }
-
-    while ((more == 'Y' || more == 'y') && cartCount < MAX_CART)
-    {
-        int id, quantity;
-        printf("\nMedicine ID: ");
-        if (scanf("%d", &id) != 1)
-        {
-            clearInput();
-            printf("Invalid medicine ID.\n");
-            continue;
-        }
-        int index = medicineIndexById(id);
-        if (index == -1)
-        {
-            clearInput();
-            printf("Medicine not found.\n");
-            continue;
+            printf("Cart is full.\n");
         }
 
-        printf("Quantity: ");
-        if (scanf("%d", &quantity) != 1 || quantity <= 0 || quantity > medicines[index].stock)
-        {
-            clearInput();
-            printf("Invalid quantity or insufficient stock.\n");
-            continue;
-        }
-        clearInput();
-
-        int cartIndex = -1;
-        for (int i = 0; i < cartCount; i++)
-        {
-            if (cart[i].id == id)
-                cartIndex = i;
-        }
-
-        if (cartIndex == -1)
-        {
-            cartIndex = cartCount++;
-            cart[cartIndex].id = id;
-            strcpy(cart[cartIndex].name, medicines[index].name);
-            cart[cartIndex].price = medicines[index].price;
-            cart[cartIndex].quantity = 0;
-        }
-        cart[cartIndex].quantity += quantity;
-        cart[cartIndex].total = cart[cartIndex].quantity * cart[cartIndex].price;
-        medicines[index].stock -= quantity;
-
-        printf("Buy another medicine? (Y/N): ");
-        scanf(" %c", &more);
-        clearInput();
-    }
+        printf("Do you want to buy more? (Y/N): ");
+        scanf(" %c", &choice);
+    } while (choice == 'Y' || choice == 'y');
 
     if (cartCount == 0)
     {
-        printf("No items purchased.\n");
+        printf("No medicines purchased.\n");
         return;
     }
 
-    float subtotal = 0.0f;
-    int totalQuantity = 0;
+    saveInventory(medicines, n);
+    getPaymentMethod(paymentMethod);
+    int customerID = getNextCustomerID();
+    generateBill(cart, cartCount, subtotal, customerName, membershipNo, isMember, paymentMethod, customerID);
+}
+
+void getPaymentMethod(char paymentMethod[])
+{
+    int opt;
+    printf("\nSelect Payment Method:\n1. Cash\n2. Card\n3. Mobile Banking (bKash/Nagad/Rocket)\nEnter Choice: ");
+    if (scanf("%d", &opt) != 1)
+    {
+        flushInput();
+        opt = 1;
+    }
+    else
+    {
+        flushInput();
+    }
+
+    if (opt == 2)
+        strcpy(paymentMethod, "Card");
+    else if (opt == 3)
+        strcpy(paymentMethod, "Mobile Banking");
+    else
+        strcpy(paymentMethod, "Cash");
+}
+
+void generateBill(struct CartItem cart[], int cartCount, float subtotal, char customerName[], char membershipNo[], int isMember, char paymentMethod[], int customerID)
+{
+    int i, totalQty = 0;
+    float discount = 0, vat = 0, netPayable = 0;
+    float membershipDiscount = 0, bulkDiscount = 0;
+    char dateStr[15], timeStr[10], monthYearStr[10];
+
+    getDateTimeStrings(dateStr, timeStr, monthYearStr);
+
+    if (isMember)
+        membershipDiscount = subtotal * 0.05;
+    if (subtotal > 5000)
+        bulkDiscount = subtotal * 0.10;
+    discount = membershipDiscount + bulkDiscount;
+    vat = (subtotal - discount) * 0.05;
+    netPayable = subtotal - discount + vat;
+
+    printf("\n" SEP "\n");
+    printf("                         RECEIPT\n");
+    printf(SEP "\n");
+    printf("Shop Name: City Pharmacy\n");
+    printf("Customer Name: %s\n", customerName);
+    printf("Membership No: %s\n", membershipNo);
+    printf("Customer ID: %d\n", customerID);
+    printf("Date: %s  Time: %s\n", dateStr, timeStr);
+    printf(SEP "\n");
+    printf("%-15s %5s %10s %10s\n", "Medicine", "Qty", "Price", "Total");
+
+    for (i = 0; i < cartCount; i++)
+    {
+        printf("%-15s %5d %10.2f %10.2f\n", cart[i].name, cart[i].quantity, cart[i].price, cart[i].total);
+        totalQty += cart[i].quantity;
+    }
+
+    printf(SEP "\n");
+    printf("Total Quantity: %d\n", totalQty);
+    printf("Subtotal: %.2f\n", subtotal);
+    if (membershipDiscount > 0)
+        printf("Membership Discount (5%%): %.2f\n", membershipDiscount);
+    if (bulkDiscount > 0)
+        printf("Bulk Discount (10%%): %.2f\n", bulkDiscount);
+    printf("VAT (5%%): %.2f\n", vat);
+    printf("Net Payable: %.2f\n", netPayable);
+    printf("Payment Method: %s\n", paymentMethod);
+    printf(SEP "\n");
+
+    saveReceipt(cart, cartCount, subtotal, membershipDiscount, bulkDiscount, vat, netPayable, totalQty, customerName, membershipNo, dateStr, timeStr, paymentMethod, customerID);
+    logSale(cart, cartCount, customerName, membershipNo, dateStr, timeStr, paymentMethod);
+}
+
+void saveReceipt(struct CartItem cart[], int cartCount, float subtotal, float membershipDiscount, float bulkDiscount, float vat, float netPayable, int totalQty, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[], int customerID)
+{
+    char filename[80];
+    sprintf(filename, "Receipt_%d.txt", customerID);
+
+    FILE *fp = fopen(filename, "w");
+    if (fp == NULL)
+    {
+        printf("Error saving receipt.\n");
+        return;
+    }
+
+    fprintf(fp, SEP "\n");
+    fprintf(fp, "                         RECEIPT\n");
+    fprintf(fp, SEP "\n");
+    fprintf(fp, "Shop Name: City Pharmacy\n");
+    fprintf(fp, "Customer Name: %s\n", customerName);
+    fprintf(fp, "Membership No: %s\n", membershipNo);
+    fprintf(fp, "Customer ID: %d\n", customerID);
+    fprintf(fp, "Date: %s  Time: %s\n", dateStr, timeStr);
+    fprintf(fp, SEP "\n");
+    fprintf(fp, "%-15s %5s %10s %10s\n", "Medicine", "Qty", "Price", "Total");
+
     for (int i = 0; i < cartCount; i++)
     {
-        subtotal += cart[i].total;
-        totalQuantity += cart[i].quantity;
+        fprintf(fp, "%-15s %5d %10.2f %10.2f\n", cart[i].name, cart[i].quantity, cart[i].price, cart[i].total);
     }
 
-    float discount = 0.0f;
-    if (member)
-        discount += subtotal * 0.05f;
-    if (subtotal > 5000.0f)
-        discount += subtotal * 0.10f;
-    float vat = (subtotal - discount) * 0.05f;
-    float payable = subtotal - discount + vat;
+    fprintf(fp, SEP "\n");
+    fprintf(fp, "Total Quantity: %d\n", totalQty);
+    fprintf(fp, "Subtotal: %.2f\n", subtotal);
+    if (membershipDiscount > 0)
+        fprintf(fp, "Membership Discount (5%%): %.2f\n", membershipDiscount);
+    if (bulkDiscount > 0)
+        fprintf(fp, "Bulk Discount (10%%): %.2f\n", bulkDiscount);
+    fprintf(fp, "VAT (5%%): %.2f\n", vat);
+    fprintf(fp, "Net Payable: %.2f\n", netPayable);
+    fprintf(fp, "Payment Method: %s\n", paymentMethod);
+    fprintf(fp, SEP "\n");
 
-    char payment[20];
-    char date[20], timeText[20];
-    choosePayment(payment);
-    getDateTime(date, timeText);
-    int invoiceNumber = nextInvoiceNumber();
-
-    printf("\n------------- RECEIPT -------------\n");
-    for (int i = 0; i < cartCount; i++)
-        printf("%s | %d x %.2f = %.2f\n", cart[i].name, cart[i].quantity, cart[i].price, cart[i].total);
-    printf("Total Quantity: %d\nSubtotal: %.2f\nDiscount: %.2f\nVAT: %.2f\nNet Payable: %.2f\n",
-           totalQuantity, subtotal, discount, vat, payable);
-
-    saveMedicines();
-    writeReceipt(invoiceNumber, customer, membership, cart, cartCount, subtotal, discount,
-                 vat, payable, payment, date, timeText);
-    logSale(invoiceNumber, date, timeText, customer, membership, cart, cartCount,
-            subtotal, discount, vat, payable, payment);
+    fclose(fp);
+    printf("Receipt saved to %s\n", filename);
 }
 
-void customerMenu(void)
+void logSale(struct CartItem cart[], int cartCount, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[])
 {
-    int choice;
-    do
-    {
-        printf("\n------ Customer Menu ------\n");
-        printf("1. Display Medicines\n2. Search Medicine\n3. Purchase Medicine\n4. Back\nChoice: ");
-        if (scanf("%d", &choice) != 1)
-        {
-            clearInput();
-            choice = 0;
-        }
-        clearInput();
+    FILE *fp = fopen("sales.txt", "a");
+    char nameCopy[50];
+    int i;
 
-        switch (choice)
-        {
-        case 1:
-            displayMedicines();
-            break;
-        case 2:
-            searchMedicine();
-            break;
-        case 3:
-            purchaseMedicine();
-            break;
-        case 4:
-            break;
-        default:
-            printf("Invalid choice.\n");
-        }
-    } while (choice != 4);
+    if (fp == NULL)
+    {
+        printf("Error saving sales record.\n");
+        return;
+    }
+
+    strcpy(nameCopy, customerName);
+    for (i = 0; nameCopy[i] != '\0'; i++)
+    {
+        if (nameCopy[i] == ' ')
+            nameCopy[i] = '_';
+    }
+
+    for (i = 0; i < cartCount; i++)
+    {
+        fprintf(fp, "%d,%s,%d,%.2f,%.2f,%s,%s,%s,%s,%s\n",
+                cart[i].id, cart[i].name, cart[i].quantity, cart[i].price, cart[i].total,
+                nameCopy, membershipNo, dateStr, timeStr, paymentMethod);
+    }
+    fclose(fp);
 }
 
-void viewInventory(void)
+void getDateTimeStrings(char dateStr[], char timeStr[], char monthYearStr[])
 {
-    displayMedicines();
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+
+    sprintf(dateStr, "%02d-%02d-%04d", t->tm_mday, t->tm_mon + 1, t->tm_year + 1900);
+    sprintf(timeStr, "%02d:%02d:%02d", t->tm_hour, t->tm_min, t->tm_sec);
+    sprintf(monthYearStr, "%02d-%04d", t->tm_mon + 1, t->tm_year + 1900);
 }
 
-void restockMedicine(void)
+/* sales.txt reading helper */
+int readSaleRecord(FILE *fp, struct SaleRecord *rec)
 {
-    int id, quantity;
-    printf("\nMedicine ID to restock: ");
-    if (scanf("%d", &id) != 1)
-    {
-        clearInput();
-        printf("Invalid ID.\n");
-        return;
-    }
-    int index = medicineIndexById(id);
-    printf("Quantity to add: ");
-    if (scanf("%d", &quantity) != 1 || quantity <= 0 || index == -1)
-    {
-        clearInput();
-        printf("Invalid medicine or quantity.\n");
-        return;
-    }
-    clearInput();
-    medicines[index].stock += quantity;
-    saveMedicines();
-    printf("Stock updated.\n");
+    char line[300];
+    int fields;
+
+    if (fgets(line, sizeof(line), fp) == NULL)
+        return 0;
+
+    fields = sscanf(line, "%d,%29[^,],%d,%f,%f,%49[^,],%9[^,],%14[^,],%9[^,],%19[^\n]",
+                    &rec->id, rec->name, &rec->qty, &rec->price, &rec->total,
+                    rec->custName, rec->membershipNo, rec->date, rec->time_, rec->payment);
+
+    return fields == 10;
 }
 
-void addNewMedicine(void)
+static void underscoresToSpaces(char *s)
 {
-    if (medicineCount >= MAX_MEDICINES)
+    for (int i = 0; s[i] != '\0'; i++)
     {
-        printf("Inventory is full.\n");
-        return;
+        if (s[i] == '_')
+            s[i] = ' ';
     }
-
-    Medicine medicine;
-    printf("\nNew Medicine ID: ");
-    if (scanf("%d", &medicine.id) != 1 || medicineIndexById(medicine.id) != -1)
-    {
-        clearInput();
-        printf("Invalid or duplicate ID.\n");
-        return;
-    }
-    clearInput();
-    printf("Medicine Name: ");
-    fgets(medicine.name, sizeof(medicine.name), stdin);
-    removeNewline(medicine.name);
-    printf("Category: ");
-    fgets(medicine.category, sizeof(medicine.category), stdin);
-    removeNewline(medicine.category);
-    printf("Unit Price: ");
-    if (scanf("%f", &medicine.price) != 1 || medicine.price < 0)
-    {
-        clearInput();
-        printf("Invalid price.\n");
-        return;
-    }
-    printf("Initial Stock: ");
-    if (scanf("%d", &medicine.stock) != 1 || medicine.stock < 0)
-    {
-        clearInput();
-        printf("Invalid stock.\n");
-        return;
-    }
-    clearInput();
-
-    medicines[medicineCount++] = medicine;
-    saveMedicines();
-    printf("Medicine added successfully.\n");
 }
 
-void topSellingMedicine(void)
+/* Manager reports */
+void searchPreviousSales(void)
 {
-    int sold[MAX_MEDICINES] = {0};
-    FILE *file = fopen(SALES_FILE, "r");
-    char line[LINE_LEN];
+    FILE *fp;
+    struct SaleRecord rec;
+    int opt, matches = 0;
+    char keyword[50];
+    char displayName[50];
 
-    if (file == NULL)
+    printf("\nSearch invoices by:\n1. Date (DD-MM-YYYY)\n2. Customer Name\nEnter Choice: ");
+    if (scanf("%d", &opt) != 1)
     {
-        printf("No sales data yet.\n");
+        flushInput();
+        printf("Invalid input.\n");
         return;
     }
-    while (fgets(line, sizeof(line), file) != NULL)
-    {
-        int invoice, id, quantity;
-        char date[20], timeText[20], customer[NAME_LEN], membership[20], name[NAME_LEN], payment[20];
-        float price, total;
-        if (sscanf(line, "%d|%19[^|]|%19[^|]|%59[^|]|%19[^|]|%d|%59[^|]|%d|%f|%f|%19[^\n]",
-                   &invoice, date, timeText, customer, membership, &id, name, &quantity,
-                   &price, &total, payment) == 11)
-        {
-            int index = medicineIndexById(id);
-            if (index != -1)
-                sold[index] += quantity;
-        }
-    }
-    fclose(file);
+    flushInput();
 
-    int best = -1;
-    for (int i = 0; i < medicineCount; i++)
-    {
-        if (best == -1 || sold[i] > sold[best])
-            best = i;
-    }
-    if (best != -1 && sold[best] > 0)
-        printf("Best Selling Medicine: %s (%d units)\n", medicines[best].name, sold[best]);
+    if (opt == 1)
+        printf("Enter Date (DD-MM-YYYY): ");
+    else if (opt == 2)
+        printf("Enter Customer Name: ");
     else
-        printf("No sales data yet.\n");
-}
-
-void topCustomer(void)
-{
-    char names[MAX_MEMBERS][NAME_LEN];
-    float totals[MAX_MEMBERS] = {0};
-    int visits[MAX_MEMBERS] = {0};
-    int count = 0;
-    FILE *file = fopen(INVOICES_FILE, "r");
-    char line[LINE_LEN];
-
-    if (file == NULL)
     {
-        printf("No invoice data yet.\n");
+        printf("Invalid Choice.\n");
         return;
     }
-    while (fgets(line, sizeof(line), file) != NULL)
-    {
-        int invoice;
-        char date[20], timeText[20], customer[NAME_LEN], membership[20], payment[20];
-        float subtotal, discount, vat, payable;
-        if (sscanf(line, "%d|%19[^|]|%19[^|]|%59[^|]|%19[^|]|%f|%f|%f|%f|%19[^\n]",
-                   &invoice, date, timeText, customer, membership, &subtotal, &discount,
-                   &vat, &payable, payment) != 10)
-            continue;
 
-        int index = -1;
-        for (int i = 0; i < count; i++)
-            if (strcmp(names[i], customer) == 0)
-                index = i;
-        if (index == -1 && count < MAX_MEMBERS)
-        {
-            index = count++;
-            strcpy(names[index], customer);
-        }
-        if (index != -1)
-        {
-            totals[index] += payable;
-            visits[index]++;
-        }
-    }
-    fclose(file);
-
-    int best = -1;
-    for (int i = 0; i < count; i++)
-        if (best == -1 || totals[i] > totals[best])
-            best = i;
-    if (best == -1)
-        printf("No invoice data yet.\n");
-    else
-        printf("Top Customer: %s - %.2f BDT across %d visit(s)\n", names[best], totals[best], visits[best]);
-}
-
-void salesByPeriod(int monthOnly)
-{
-    char today[20], timeText[20], prefix[8];
-    getDateTime(today, timeText);
-    strncpy(prefix, today, 7);
-    prefix[7] = '\0';
-    FILE *file = fopen(INVOICES_FILE, "r");
-    char line[LINE_LEN];
-    float total = 0.0f;
-    int count = 0;
-
-    if (file == NULL)
-    {
-        printf("No invoice data yet.\n");
-        return;
-    }
-    while (fgets(line, sizeof(line), file) != NULL)
-    {
-        int invoice;
-        char date[20], saleTime[20], customer[NAME_LEN], membership[20], payment[20];
-        float subtotal, discount, vat, payable;
-        if (sscanf(line, "%d|%19[^|]|%19[^|]|%59[^|]|%19[^|]|%f|%f|%f|%f|%19[^\n]",
-                   &invoice, date, saleTime, customer, membership, &subtotal, &discount,
-                   &vat, &payable, payment) != 10)
-            continue;
-        if ((monthOnly && strncmp(date, prefix, 7) == 0) || (!monthOnly && strcmp(date, today) == 0))
-        {
-            total += payable;
-            count++;
-            if (!monthOnly)
-                printf("Invoice #%d | %s | %.2f BDT\n", invoice, customer, payable);
-        }
-    }
-    fclose(file);
-    printf("%s invoices: %d\n%s sales: %.2f BDT\n", monthOnly ? "Monthly" : "Today's",
-           count, monthOnly ? "Monthly" : "Today's", total);
-}
-
-void searchSales(void)
-{
-    int choice;
-    char keyword[NAME_LEN];
-    FILE *file = fopen(INVOICES_FILE, "r");
-    char line[LINE_LEN];
-
-    if (file == NULL)
-    {
-        printf("No invoice data yet.\n");
-        return;
-    }
-    printf("\nSearch by:\n1. Date\n2. Customer Name\nChoice: ");
-    if (scanf("%d", &choice) != 1)
-    {
-        clearInput();
-        fclose(file);
-        return;
-    }
-    clearInput();
-    printf("Search term: ");
     fgets(keyword, sizeof(keyword), stdin);
-    removeNewline(keyword);
-
-    int found = 0;
-    while (fgets(line, sizeof(line), file) != NULL)
+    keyword[strcspn(keyword, "\n")] = '\0';
+    if (opt == 2)
     {
-        int invoice;
-        char date[20], saleTime[20], customer[NAME_LEN], membership[20], payment[20];
-        float subtotal, discount, vat, payable;
-        if (sscanf(line, "%d|%19[^|]|%19[^|]|%59[^|]|%19[^|]|%f|%f|%f|%f|%19[^\n]",
-                   &invoice, date, saleTime, customer, membership, &subtotal, &discount,
-                   &vat, &payable, payment) != 10)
-            continue;
-        if ((choice == 1 && strcmp(date, keyword) == 0) ||
-            (choice == 2 && strstr(customer, keyword) != NULL))
+        for (int i = 0; keyword[i] != '\0'; i++)
         {
-            printf("Invoice #%d | %s %s | %s | %.2f BDT | %s\n", invoice, date, saleTime,
-                   customer, payable, payment);
-            found = 1;
+            if (keyword[i] == ' ')
+                keyword[i] = '_';
         }
     }
-    fclose(file);
-    if (!found)
+
+    fp = fopen("sales.txt", "r");
+    if (fp == NULL)
+    {
+        printf("No sales have been recorded yet.\n");
+        return;
+    }
+
+    printf("\n----- Matching Sales -----\n");
+    printf("%-15s %5s %10s %-14s %-10s %s\n", "Medicine", "Qty", "Total", "Customer", "Date", "Payment");
+    while (readSaleRecord(fp, &rec))
+    {
+        int isMatch = 0;
+        if (opt == 1 && strcmp(rec.date, keyword) == 0)
+            isMatch = 1;
+        if (opt == 2 && strstr(rec.custName, keyword) != NULL)
+            isMatch = 1;
+
+        if (isMatch)
+        {
+            strcpy(displayName, rec.custName);
+            underscoresToSpaces(displayName);
+            printf("%-15s %5d %10.2f %-14s %-10s %s\n",
+                   rec.name, rec.qty, rec.total, displayName, rec.date, rec.payment);
+            matches++;
+        }
+    }
+    fclose(fp);
+
+    if (matches == 0)
         printf("No matching sales found.\n");
 }
 
-void returnMedicine(void)
+void returnMedicine(struct Medicine medicines[], int n)
 {
-    int invoiceNumber, medicineId, quantity;
-    printf("\nInvoice Number: ");
-    if (scanf("%d", &invoiceNumber) != 1)
+    FILE *fp;
+    struct SaleRecord rec;
+    char customerName[50];
+    int medId, qty, index;
+    int soldQty = 0;
+
+    printf("\nEnter Customer Name (as on the receipt): ");
+    fgets(customerName, sizeof(customerName), stdin);
+    customerName[strcspn(customerName, "\n")] = '\0';
+    for (int i = 0; customerName[i] != '\0'; i++)
     {
-        clearInput();
+        if (customerName[i] == ' ')
+            customerName[i] = '_';
+    }
+
+    printf("Enter Medicine ID to return: ");
+    if (scanf("%d", &medId) != 1)
+    {
+        flushInput();
+        printf("Invalid Medicine ID.\n");
         return;
     }
-    printf("Medicine ID: ");
-    if (scanf("%d", &medicineId) != 1)
-    {
-        clearInput();
-        return;
-    }
-    int index = medicineIndexById(medicineId);
+    flushInput();
+
+    index = searchMedicineByID(medicines, n, medId);
     if (index == -1)
     {
-        clearInput();
-        printf("Medicine not found.\n");
+        printf("Invalid Medicine ID. No such medicine in inventory.\n");
         return;
     }
 
-    FILE *sales = fopen(SALES_FILE, "r");
-    char line[LINE_LEN];
-    int soldQuantity = -1;
-    if (sales != NULL)
+    fp = fopen("sales.txt", "r");
+    if (fp == NULL)
     {
-        while (fgets(line, sizeof(line), sales) != NULL)
+        printf("No sales have been recorded yet.\n");
+        return;
+    }
+    while (readSaleRecord(fp, &rec))
+    {
+        if (rec.id == medId && strcmp(rec.custName, customerName) == 0)
         {
-            int invoice, id, saleQuantity;
-            char date[20], saleTime[20], customer[NAME_LEN], membership[20], name[NAME_LEN], payment[20];
-            float price, total;
-            if (sscanf(line, "%d|%19[^|]|%19[^|]|%59[^|]|%19[^|]|%d|%59[^|]|%d|%f|%f|%19[^\n]",
-                       &invoice, date, saleTime, customer, membership, &id, name,
-                       &saleQuantity, &price, &total, payment) == 11 &&
-                invoice == invoiceNumber && id == medicineId)
+            soldQty += rec.qty;
+        }
+    }
+    fclose(fp);
+
+    if (soldQty == 0)
+    {
+        printf("No matching purchase found for that customer and medicine.\n");
+        return;
+    }
+
+    printf("Total quantity previously sold to this customer: %d\n", soldQty);
+    printf("Enter Quantity to Return: ");
+    if (scanf("%d", &qty) != 1)
+    {
+        flushInput();
+        printf("Invalid Quantity.\n");
+        return;
+    }
+    flushInput();
+
+    if (qty <= 0 || qty > soldQty)
+    {
+        printf("Invalid Quantity. Must be between 1 and %d.\n", soldQty);
+        return;
+    }
+
+    medicines[index].stock += qty;
+    saveInventory(medicines, n);
+
+    char dateStr[15], timeStr[10], monthYearStr[10];
+    getDateTimeStrings(dateStr, timeStr, monthYearStr);
+    FILE *fpRet = fopen("returns.txt", "a");
+    if (fpRet != NULL)
+    {
+        fprintf(fpRet, "%d,%s,%d,%s,%s,%s\n", medId, medicines[index].name, qty, customerName, dateStr, timeStr);
+        fclose(fpRet);
+    }
+
+    printf("Return processed. %d unit(s) of \"%s\" restocked.\n", qty, medicines[index].name);
+}
+
+void showDashboard(struct Medicine medicines[], int n)
+{
+    FILE *fp;
+    struct SaleRecord rec;
+    int soldQty[MAX_MEDICINES] = {0};
+    char custNames[MAX_CUSTOMERS][50];
+    float custTotals[MAX_CUSTOMERS];
+    int custCount = 0;
+    float todaySales = 0, monthSales = 0;
+    int todayLines = 0, monthLines = 0;
+    char todayDate[15], todayTime[10], todayMonthYear[10];
+    int i, index, found, bestIndex, topCustIndex;
+    char topCustName[50];
+
+    getDateTimeStrings(todayDate, todayTime, todayMonthYear);
+
+    fp = fopen("sales.txt", "r");
+    if (fp != NULL)
+    {
+        while (readSaleRecord(fp, &rec))
+        {
+            index = searchMedicineByID(medicines, n, rec.id);
+            if (index != -1)
+                soldQty[index] += rec.qty;
+
+            found = 0;
+            for (i = 0; i < custCount; i++)
             {
-                soldQuantity = saleQuantity;
-                break;
+                if (strcmp(custNames[i], rec.custName) == 0)
+                {
+                    custTotals[i] += rec.total;
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found && custCount < MAX_CUSTOMERS)
+            {
+                strcpy(custNames[custCount], rec.custName);
+                custTotals[custCount] = rec.total;
+                custCount++;
+            }
+
+            if (strcmp(rec.date, todayDate) == 0)
+            {
+                todaySales += rec.total;
+                todayLines++;
+            }
+            if (strncmp(rec.date + 3, todayMonthYear, 7) == 0)
+            {
+                monthSales += rec.total;
+                monthLines++;
             }
         }
-        fclose(sales);
+        fclose(fp);
     }
 
-    if (soldQuantity < 0)
+    bestIndex = -1;
+    for (i = 0; i < n; i++)
     {
-        printf("Medicine was not found on that invoice.\n");
-        return;
+        if (bestIndex == -1 || soldQty[i] > soldQty[bestIndex])
+            bestIndex = i;
     }
-    printf("Quantity originally sold: %d\nQuantity to return: ", soldQuantity);
-    if (scanf("%d", &quantity) != 1 || quantity <= 0 || quantity > soldQuantity)
-    {
-        clearInput();
-        printf("Invalid return quantity.\n");
-        return;
-    }
-    clearInput();
 
-    medicines[index].stock += quantity;
-    saveMedicines();
-    char date[20], timeText[20];
-    getDateTime(date, timeText);
-    FILE *returns = fopen(RETURNS_FILE, "a");
-    if (returns != NULL)
+    topCustIndex = -1;
+    for (i = 0; i < custCount; i++)
     {
-        fprintf(returns, "%d|%s|%s|%d|%s|%d\n", invoiceNumber, date, timeText,
-                medicineId, medicines[index].name, quantity);
-        fclose(returns);
+        if (topCustIndex == -1 || custTotals[i] > custTotals[topCustIndex])
+            topCustIndex = i;
     }
-    printf("Return completed and stock updated.\n");
-}
-
-void dashboard(void)
-{
-    int totalStock = 0;
-    int outOfStock = 0;
-    int maximumStock = 1;
-    for (int i = 0; i < medicineCount; i++)
+    if (topCustIndex != -1)
     {
-        totalStock += medicines[i].stock;
+        strcpy(topCustName, custNames[topCustIndex]);
+        underscoresToSpaces(topCustName);
+    }
+
+    printf("\n" SEP "\n");
+    printf("                         DASHBOARD\n");
+    printf(SEP "\n");
+    printf("Shop Name: City Pharmacy\n");
+    printf("Date: %s  Time: %s\n", todayDate, todayTime);
+    printf(SEP "\n");
+    printf("                         SALES REPORT\n");
+    printf(SEP "\n");
+    printf("%-22s %s\n", "Best Selling Medicine:",
+           (bestIndex != -1 && soldQty[bestIndex] > 0) ? medicines[bestIndex].name : "No sales yet");
+    if (bestIndex != -1 && soldQty[bestIndex] > 0)
+        printf("%-22s %d unit(s)\n", "Units Sold:", soldQty[bestIndex]);
+    printf("%-22s %s\n", "Top Customer:", (topCustIndex != -1) ? topCustName : "No sales yet");
+    if (topCustIndex != -1)
+        printf("%-22s %.2f\n", "Total Spent:", custTotals[topCustIndex]);
+    printf(SEP "\n");
+    printf("Today's Sales   : %.2f  (%d item(s))\n", todaySales, todayLines);
+    printf("This Month Sales: %.2f  (%d item(s))\n", monthSales, monthLines);
+    printf(SEP "\n");
+    printf("                         INVENTORY SNAPSHOT\n");
+    printf(SEP "\n");
+    printf("%-22s %10s\n", "Medicine", "Stock");
+    for (i = 0; i < n; i++)
+    {
         if (medicines[i].stock == 0)
-            outOfStock++;
-        if (medicines[i].stock > maximumStock)
-            maximumStock = medicines[i].stock;
+            printf("%-22s %10s\n", medicines[i].name, "Out of Stock");
+        else
+            printf("%-22s %10d\n", medicines[i].name, medicines[i].stock);
     }
-
-    printf("\n================ DASHBOARD ================\n");
-    printf("Medicines: %d | Stock units: %d | Out of stock: %d\n", medicineCount, totalStock, outOfStock);
-    for (int i = 0; i < medicineCount; i++)
-    {
-        int barLength = medicines[i].stock * 30 / maximumStock;
-        printf("%-32s %4d ", medicines[i].name, medicines[i].stock);
-        for (int bar = 0; bar < barLength; bar++)
-            putchar('#');
-        putchar('\n');
-    }
-    printf("============================================\n");
-
-    printf("\n--------------- SALES REPORT ---------------\n");
-    printf("\n[1] Top Selling Medicine\n");
-    topSellingMedicine();
-    printf("\n[2] Top Customer\n");
-    topCustomer();
-    printf("\n[3] Today's Sales\n");
-    salesByPeriod(0);
-    printf("\n[4] Monthly Sales\n");
-    salesByPeriod(1);
-    printf("---------------------------------------------\n");
-}
-
-void managerMenu(void)
-{
-    int choice;
-    do
-    {
-        printf("\n------ Manager Menu (%s) ------\n", loggedInManager);
-        printf("1. Dashboard\n2. Restock Medicine\n3. Add New Medicine\n4. View Inventory\n");
-        printf("5. Search Previous Sales\n6. Return Medicine\n7. Logout\nChoice: ");
-        if (scanf("%d", &choice) != 1)
-        {
-            clearInput();
-            choice = 0;
-        }
-        clearInput();
-
-        switch (choice)
-        {
-        case 1:
-            dashboard();
-            break;
-        case 2:
-            restockMedicine();
-            break;
-        case 3:
-            addNewMedicine();
-            break;
-        case 4:
-            viewInventory();
-            break;
-        case 5:
-            searchSales();
-            break;
-        case 6:
-            returnMedicine();
-            break;
-        case 7:
-            printf("Logging out.\n");
-            break;
-        default:
-            printf("Invalid choice.\n");
-        }
-    } while (choice != 7);
-}
-
-int main(void)
-{
-    loadMedicines();
-    loadMembers();
-    createManagerFile();
-
-    int choice;
-    do
-    {
-        showHeader();
-        printf("1. Customer\n2. Manager\n3. Exit\nChoice: ");
-        if (scanf("%d", &choice) != 1)
-        {
-            clearInput();
-            choice = 0;
-        }
-        clearInput();
-
-        if (choice == 1)
-        {
-            customerMenu();
-        }
-        else if (choice == 2)
-        {
-            if (managerLogin())
-                managerMenu();
-            else
-                printf("Invalid username or password.\n");
-        }
-        else if (choice != 3)
-        {
-            printf("Invalid choice.\n");
-        }
-    } while (choice != 3);
-
-    printf("Thank you for using City Pharmacy.\n");
-    return 0;
 }

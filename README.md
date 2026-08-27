@@ -2,19 +2,26 @@
 
 A terminal-based pharmacy management system written in C.
 
-## Files
+## Requirements
 
-| File         | Description                                                                                              |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| `pharmacy.c` | Complete pharmacy system: menus, inventory, purchases, reports, returns, login, receipts, and dashboard. |
+- GCC or another C compiler
+- A terminal that supports standard input and output
 
-## How to Compile
+## Compile
+
+Linux or macOS:
 
 ```bash
 gcc pharmacy.c -o pharmacy
 ```
 
-## How to Run
+Windows with MinGW:
+
+```powershell
+gcc pharmacy.c -o pharmacy.exe
+```
+
+## Run
 
 Linux or macOS:
 
@@ -22,27 +29,46 @@ Linux or macOS:
 ./pharmacy
 ```
 
-Windows, after compiling with GCC or MinGW:
+Windows:
 
 ```powershell
-pharmacy.exe
+.\pharmacy.exe
 ```
 
-## First-Run Behavior
+Run the executable from the project directory so the program can find and update its data files.
 
-On first run, the program automatically creates these data files if they do not already exist:
+## Main Menu
 
-- `medicines.txt`: Pre-loaded with 20 common Bangladeshi OTC medicines.
-- `membership.txt`: Pre-loaded members including Saad, Mawa, Abir, and Abrar Hasan.
-- `manager.txt`: Default manager login with username `admin` and password `admin123`.
-- `invoice_counter.txt`: Invoice numbering starts at `1001`.
+1. **Customer**
+2. **Manager**
+3. **Exit**
 
-As the program is used, it will also create:
+### Customer Features
 
-- `sales.txt`: Per-medicine line items for every sale, used for reports.
-- `invoices.txt`: Per-invoice summaries, used for reports.
-- `returns.txt`: Log of processed returns.
-- `Receipt_<invoice_no>.txt`: One receipt file per completed purchase.
+- Display the medicine catalogue with ID, name, category, price, and stock.
+- Search for a medicine by ID or exact name, without case sensitivity.
+- Add up to 20 medicine lines to a purchase cart.
+- Validate medicine IDs, quantities, and available stock.
+- Apply membership and bulk discounts.
+- Select Cash, Card, or Mobile Banking as the payment method.
+- Print and save a receipt after a completed purchase.
+
+### Manager Features
+
+Manager access provides the following operations:
+
+- Restock an existing medicine.
+- Add a new medicine, up to 40 total medicines.
+- View the current inventory.
+- Search previous sales by date or customer name.
+- Return previously purchased medicine and restock it.
+- View a dashboard containing:
+  - Best-selling medicine and units sold
+  - Top customer and total spent
+  - Today's sales
+  - Current month's sales
+  - Inventory stock snapshot
+- Log out and return to the main menu.
 
 ## Default Manager Login
 
@@ -51,49 +77,59 @@ Username: admin
 Password: admin123
 ```
 
-Change or add accounts by editing `manager.txt`. Use one `username|password` entry per line.
+The login is stored in `manager.txt` as comma-separated `username,password` data. Update that file to change the credentials.
 
-## Membership Numbers
+## Default Memberships
 
-Membership holders receive a 5% discount when their membership number and name match.
+Membership numbers receive a 5% discount when they match a record in `membership.txt`.
 
 | Membership Number | Member      |
 | ----------------- | ----------- |
-| `1001`            | Saad        |
-| `1002`            | Mawa        |
-| `1003`            | Abir        |
-| `1004`            | Abrar Hasan |
+| `0111`            | Saad        |
+| `0222`            | Mawa        |
+| `0333`            | Abir        |
+| `0444`            | Abrar Hasan |
 
-Memberships can be edited in `membership.txt` using one `membershipNo|Name` entry per line.
+Membership records use this format:
 
-## Main Menu
+```text
+membership_number,member_name
+```
 
-1. **Customer**: No login required; opens the customer menu.
-2. **Manager**: Requires login and unlocks reports and inventory management.
-3. **Exit**
+## Pricing Rules
 
-## Customer Menu
+- Membership discount: 5% of the subtotal.
+- Bulk discount: 10% of the subtotal when the subtotal is greater than 5,000.
+- VAT: 5% calculated after both discounts.
+- Net payable: subtotal minus discounts plus VAT.
 
-1. Display medicines.
-2. Search medicine by ID or name.
-3. Purchase medicine using a cart, membership discount, bulk discount, VAT, and a payment method. The purchase generates a receipt and updates inventory.
-4. Return to the main menu.
+Both discounts may apply to the same purchase.
 
-## Manager Menu
+## Data Files
 
-Available after a successful manager login:
+The program reads and writes these files in the working directory:
 
-1. View the **Dashboard**, including the top-selling medicine, top customer, today's sales, monthly sales, and stock overview.
-2. Restock medicine.
-3. Add a new medicine.
-4. View inventory.
-5. Search previous sales by date or customer name.
-6. Return medicine, restock inventory, and log the return.
-7. Log out.
+| File                        | Purpose                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| `inventory.txt`             | Medicine ID, name, category, price, and stock. Created with the default catalogue if missing. |
+| `membership.txt`            | Membership numbers and member names. Created with four default members if missing.            |
+| `manager.txt`               | Manager login credentials. Created with the default login if missing.                         |
+| `customer_counter.txt`      | Stores the next customer ID used for receipts.                                                |
+| `sales.txt`                 | Per-medicine sales records used by sales search and the dashboard.                            |
+| `returns.txt`               | Records processed medicine returns.                                                           |
+| `Receipt_<customer_id>.txt` | Receipt generated for each completed purchase.                                                |
+
+### Inventory Format
+
+```text
+id,name,category,price,stock
+```
+
+The included catalogue contains 20 medicines, including Napa, Ace, Seclo, Fexo, Zimax, ORS, and other common pharmacy products. The catalogue can be edited through the manager menu or by updating `inventory.txt` carefully.
 
 ## Notes
 
-- Medicine prices are representative retail prices in BDT for commonly used medicines sold in Bangladeshi pharmacies, such as Napa, Ace, Seclo, Fexo, Zimax, and ORS. Adjust them freely in `medicines.txt`.
-- The discount rule applies a 5% membership discount when the membership number matches, plus a 10% bulk discount when the subtotal exceeds 5,000 BDT. Both discounts can be applied together.
-- VAT of 5% is calculated after discounts are applied.
-- Input validation handles invalid medicine IDs, invalid or negative quantities, quantities exceeding available stock, empty customer names, and invalid menu choices.
+- Customer names are stored in `sales.txt` with spaces replaced by underscores so that comma-separated records can be parsed.
+- Returns are matched by customer name and medicine ID. The program checks the total quantity previously sold for that combination.
+- Prices are representative values in BDT and can be changed for the needs of the pharmacy.
+- The program uses plain text files for persistence; keep backup copies before manually editing them.
