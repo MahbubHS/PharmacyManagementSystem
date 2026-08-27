@@ -56,139 +56,15 @@ struct SaleRecord
     char payment[20];
 };
 
-/* ---------------- Function prototypes ---------------- */
-
-void loadInventory(struct Medicine medicines[], int *count);
-void saveInventory(struct Medicine medicines[], int count);
-void displayMedicines(struct Medicine medicines[], int n);
-void displayInventory(struct Medicine medicines[], int n);
-int searchMedicineByID(struct Medicine medicines[], int n, int id);
-int searchMedicineByName(struct Medicine medicines[], int n, char name[]);
-void searchMedicine(struct Medicine medicines[], int n);
-void restockMedicine(struct Medicine medicines[], int n);
-void addNewMedicine(struct Medicine medicines[], int *count);
-
-void loadMembers(struct Member members[], int *count);
-int checkMembership(struct Member members[], int n, char no[], char outName[]);
-
-void ensureManagerFile(void);
-int managerLogin(void);
-
-void purchaseMedicine(struct Medicine medicines[], int n, struct Member members[], int memberCount);
-void generateBill(struct CartItem cart[], int cartCount, float subtotal, char customerName[], char membershipNo[], int isMember, char paymentMethod[], int customerID);
-void saveReceipt(struct CartItem cart[], int cartCount, float subtotal, float membershipDiscount, float bulkDiscount, float vat, float netPayable, int totalQty, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[], int customerID);
-void logSale(struct CartItem cart[], int cartCount, char customerName[], char membershipNo[], char dateStr[], char timeStr[], char paymentMethod[]);
-void getPaymentMethod(char paymentMethod[]);
-void getDateTimeStrings(char dateStr[], char timeStr[], char monthYearStr[]);
-
-int readSaleRecord(FILE *fp, struct SaleRecord *rec);
-
-void searchPreviousSales(void);
-void returnMedicine(struct Medicine medicines[], int n);
-void showDashboard(struct Medicine medicines[], int n);
-
-void customerMenu(struct Medicine medicines[], int n, struct Member members[], int memberCount);
-void managerMenu(struct Medicine medicines[], int *count);
-void flushInput(void);
-
-int getNextCustomerID(void);
-
-int main()
-{
-    /* Default medicine list – names are now just the brand name (no parentheses) */
-    struct Medicine medicines[MAX_MEDICINES] = {
-        {101, "Napa", "Painkiller (Paracetamol 500mg)", 1.20, 300},
-        {102, "Napa Extra", "Painkiller (Paracetamol 500mg)", 1.50, 250},
-        {103, "Ace", "Painkiller (Paracetamol 500mg)", 1.20, 200},
-        {104, "Seclo", "Gastric (Omeprazole 20mg)", 6.00, 150},
-        {105, "Sergel", "Gastric (Esomeprazole 40mg)", 7.00, 150},
-        {106, "Histacin", "Antihistamine (Diphenhydramine)", 0.80, 200},
-        {107, "Fexo", "Antihistamine (Fexofenadine 120mg)", 8.00, 120},
-        {108, "Monas", "Allergy/Asthma (Montelukast 10mg)", 12.00, 100},
-        {109, "ORS", "Rehydration (Saline)", 6.00, 300},
-        {110, "Omidon", "Antiemetic (Domperidone 10mg)", 2.50, 150},
-        {111, "Zimax", "Antibiotic (Azithromycin 500mg)", 35.00, 100},
-        {112, "Filmet", "Antibiotic (Metronidazole 400mg)", 2.50, 150},
-        {113, "Cetirizine", "Antihistamine (Cetirizine 10mg)", 1.00, 200},
-        {114, "Napa Syrup", "Painkiller (Paracetamol 120mg/5ml)", 35.00, 60},
-        {115, "Providin Ointment", "Antiseptic (Povidone-Iodine 10%)", 45.00, 50},
-        {116, "Savlon Liquid", "Antiseptic (Cetrimide 0.5%)", 95.00, 40},
-        {117, "Aristozyme Syrup", "Supplement (Digestive Enzymes)", 90.00, 40},
-        {118, "Neopa Suppository", "Painkiller (Paracetamol 125mg)", 10.00, 80},
-        {119, "Losectil", "Gastric (Omeprazole 20mg)", 6.00, 120},
-        {120, "Loratadine", "Antihistamine (Loratadine 10mg)", 2.00, 150}};
-    int medicineCount = 20;
-
-    struct Member members[MAX_MEMBERS];
-    int memberCount = 0;
-
-    int choice, scanResult;
-
-    loadInventory(medicines, &medicineCount);
-    loadMembers(members, &memberCount);
-    ensureManagerFile();
-
-    printf("=====================================\n");
-    printf("    PHARMACY MANAGEMENT SYSTEM\n");
-    printf("          City Pharmacy\n");
-    printf("=====================================\n");
-
-    do
-    {
-        printf("\nMain Menu:\n");
-        printf("1. Customer\n");
-        printf("2. Manager\n");
-        printf("3. Exit\n");
-        printf("Enter Choice: ");
-        scanResult = scanf("%d", &choice);
-        if (scanResult != 1)
-        {
-            printf("Invalid Menu Choice.\n");
-            flushInput();
-            choice = 0;
-            continue;
-        }
-        flushInput();
-
-        switch (choice)
-        {
-        case 1:
-            customerMenu(medicines, medicineCount, members, memberCount);
-            break;
-        case 2:
-            if (managerLogin())
-            {
-                printf("\nLogin successful. Welcome, Manager!\n");
-                managerMenu(medicines, &medicineCount);
-            }
-            else
-            {
-                printf("\nInvalid username or password. Access denied.\n");
-            }
-            break;
-        case 3:
-            printf("\nThank You for Using Pharmacy Management System.\n");
-            break;
-        default:
-            printf("Invalid Menu Choice. Please try again.\n");
-        }
-    } while (choice != 3);
-
-    return 0;
-}
-
 void flushInput(void)
 {
     int c;
     while ((c = getchar()) != '\n' && c != EOF)
-    { /* discard */
-    }
+    { /* discard */ }
 }
 
 
-/* =========================================================
-   CUSTOMER MENU
-   ========================================================= */
+/* CUSTOMER MENU */
 void customerMenu(struct Medicine medicines[], int n, struct Member members[], int memberCount)
 {
     int choice, scanResult;
@@ -231,9 +107,7 @@ void customerMenu(struct Medicine medicines[], int n, struct Member members[], i
     }
 }
 
-/* =========================================================
-   MANAGER MENU
-   ========================================================= */
+/* MANAGER MENU */
 void managerMenu(struct Medicine medicines[], int *count)
 {
     int choice, scanResult;
@@ -289,9 +163,7 @@ void managerMenu(struct Medicine medicines[], int *count)
     }
 }
 
-/* =========================================================
-   INVENTORY – load / save (category size enlarged to 40)
-   ========================================================= */
+// INVENTORY – load / save
 void loadInventory(struct Medicine medicines[], int *count)
 {
     FILE *fp = fopen("inventory.txt", "r");
@@ -337,9 +209,7 @@ void saveInventory(struct Medicine medicines[], int count)
     fclose(fp);
 }
 
-/* =========================================================
-   UPDATED displayMedicines – improved spacing for category, price, stock
-   ========================================================= */
+/* Display Medicines */
 void displayMedicines(struct Medicine medicines[], int n)
 {
     int i;
@@ -523,9 +393,7 @@ void addNewMedicine(struct Medicine medicines[], int *count)
     printf("New medicine \"%s\" added successfully.\n", m.name);
 }
 
-/* =========================================================
-   MEMBERSHIP
-   ========================================================= */
+/* MEMBERSHIP */
 void loadMembers(struct Member members[], int *count)
 {
     FILE *fp = fopen("membership.txt", "r");
@@ -576,9 +444,7 @@ int checkMembership(struct Member members[], int n, char no[], char outName[])
     return 0;
 }
 
-/* =========================================================
-   MANAGER LOGIN
-   ========================================================= */
+/* MANAGER LOGIN */
 void ensureManagerFile(void)
 {
     FILE *fp = fopen("manager.txt", "r");
@@ -626,9 +492,7 @@ int managerLogin(void)
     return 0;
 }
 
-/* =========================================================
-   PURCHASE / BILLING
-   ========================================================= */
+/* PURCHASE / BILLING */
 int getNextCustomerID(void)
 {
     int id = 1;
@@ -909,9 +773,7 @@ void getDateTimeStrings(char dateStr[], char timeStr[], char monthYearStr[])
     sprintf(monthYearStr, "%02d-%04d", t->tm_mon + 1, t->tm_year + 1900);
 }
 
-/* =========================================================
-   SALES.TXT READING HELPER
-   ========================================================= */
+/* SALES.TXT READING HELPER */
 int readSaleRecord(FILE *fp, struct SaleRecord *rec)
 {
     char line[300];
@@ -936,9 +798,7 @@ static void underscoresToSpaces(char *s)
     }
 }
 
-/* =========================================================
-   MANAGER REPORTS
-   ========================================================= */
+/* MANAGER REPORTS */
 void searchPreviousSales(void)
 {
     FILE *fp;
@@ -1198,4 +1058,88 @@ void showDashboard(struct Medicine medicines[], int n)
         else
             printf("%-22s %10d\n", medicines[i].name, medicines[i].stock);
     }
+}
+
+int main()
+{
+    /* Default medicine list – names are now just the brand name (no parentheses) */
+    struct Medicine medicines[MAX_MEDICINES] = {
+        {101, "Napa", "Painkiller (Paracetamol 500mg)", 1.20, 300},
+        {102, "Napa Extra", "Painkiller (Paracetamol 500mg)", 1.50, 250},
+        {103, "Ace", "Painkiller (Paracetamol 500mg)", 1.20, 200},
+        {104, "Seclo", "Gastric (Omeprazole 20mg)", 6.00, 150},
+        {105, "Sergel", "Gastric (Esomeprazole 40mg)", 7.00, 150},
+        {106, "Histacin", "Antihistamine (Diphenhydramine)", 0.80, 200},
+        {107, "Fexo", "Antihistamine (Fexofenadine 120mg)", 8.00, 120},
+        {108, "Monas", "Allergy/Asthma (Montelukast 10mg)", 12.00, 100},
+        {109, "ORS", "Rehydration (Saline)", 6.00, 300},
+        {110, "Omidon", "Antiemetic (Domperidone 10mg)", 2.50, 150},
+        {111, "Zimax", "Antibiotic (Azithromycin 500mg)", 35.00, 100},
+        {112, "Filmet", "Antibiotic (Metronidazole 400mg)", 2.50, 150},
+        {113, "Cetirizine", "Antihistamine (Cetirizine 10mg)", 1.00, 200},
+        {114, "Napa Syrup", "Painkiller (Paracetamol 120mg/5ml)", 35.00, 60},
+        {115, "Providin Ointment", "Antiseptic (Povidone-Iodine 10%)", 45.00, 50},
+        {116, "Savlon Liquid", "Antiseptic (Cetrimide 0.5%)", 95.00, 40},
+        {117, "Aristozyme Syrup", "Supplement (Digestive Enzymes)", 90.00, 40},
+        {118, "Neopa Suppository", "Painkiller (Paracetamol 125mg)", 10.00, 80},
+        {119, "Losectil", "Gastric (Omeprazole 20mg)", 6.00, 120},
+        {120, "Loratadine", "Antihistamine (Loratadine 10mg)", 2.00, 150}};
+    int medicineCount = 20;
+
+    struct Member members[MAX_MEMBERS];
+    int memberCount = 0;
+
+    int choice, scanResult;
+
+    loadInventory(medicines, &medicineCount);
+    loadMembers(members, &memberCount);
+    ensureManagerFile();
+
+    printf("=====================================\n");
+    printf("    PHARMACY MANAGEMENT SYSTEM\n");
+    printf("          City Pharmacy\n");
+    printf("=====================================\n");
+
+    do
+    {
+        printf("\nMain Menu:\n");
+        printf("1. Customer\n");
+        printf("2. Manager\n");
+        printf("3. Exit\n");
+        printf("Enter Choice: ");
+        scanResult = scanf("%d", &choice);
+        if (scanResult != 1)
+        {
+            printf("Invalid Menu Choice.\n");
+            flushInput();
+            choice = 0;
+            continue;
+        }
+        flushInput();
+
+        switch (choice)
+        {
+        case 1:
+            customerMenu(medicines, medicineCount, members, memberCount);
+            break;
+        case 2:
+            if (managerLogin())
+            {
+                printf("\nLogin successful. Welcome, Manager!\n");
+                managerMenu(medicines, &medicineCount);
+            }
+            else
+            {
+                printf("\nInvalid username or password. Access denied.\n");
+            }
+            break;
+        case 3:
+            printf("\nThank You for Using Pharmacy Management System.\n");
+            break;
+        default:
+            printf("Invalid Menu Choice. Please try again.\n");
+        }
+    } while (choice != 3);
+
+    return 0;
 }
