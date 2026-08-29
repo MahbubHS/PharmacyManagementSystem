@@ -844,7 +844,8 @@ stateDiagram-v2
     BACK_CUST --> MAIN_MENU: Back
     
     MANAGER --> LOGIN: Require Auth
-    LOGIN --> LOGIN_CHECK{Credentials OK?}
+    state LOGIN_CHECK <<choice>>
+    LOGIN --> LOGIN_CHECK: Credentials OK?
     LOGIN_CHECK --> LOGIN_FAIL: No
     LOGIN_CHECK --> MGR_MENU: Yes
     
@@ -870,7 +871,7 @@ stateDiagram-v2
     EXIT --> CLEANUP: Save All Data
     CLEANUP --> END: Program End
     
-    [*] --> END
+    END --> [*]
 ```
 
 ---
@@ -931,6 +932,80 @@ graph TB
     style F10 fill:#FFB6C6
     style F11 fill:#90EE90
     style F12 fill:#FF6347
+```
+
+---
+
+## 🖥️ Whole Application Overview (UI / Screen Map)
+
+```mermaid
+graph TD
+    START(["PHARMACY MANAGEMENT SYSTEM<br/>City Pharmacy"])
+    START --> MAINUI["🏠 MAIN MENU<br/>1. Customer<br/>2. Manager<br/>3. Exit"]
+
+    MAINUI -->|"1"| CUSTUI
+    MAINUI -->|"2"| LOGINUI
+    MAINUI -->|"3"| EXITUI["👋 Exit Screen<br/>Thank You for Using<br/>Pharmacy Management System."]
+
+    subgraph CUST_FLOW["👥 CUSTOMER JOURNEY"]
+        CUSTUI["CUSTOMER MENU<br/>1. Display Medicines<br/>2. Search Medicine<br/>3. Purchase Medicine<br/>4. Back to Main Menu"]
+
+        CUSTUI -->|"1"| DISPUI["📋 Medicine Catalogue<br/>ID | Name | Category<br/>Price | Stock"]
+        CUSTUI -->|"2"| SEARCHUI["🔍 Search Medicine<br/>By ID or exact Name"]
+        CUSTUI -->|"3"| NAMEUI["🧍 Enter Customer Name"]
+
+        NAMEUI --> MEMBERUI["🎫 Enter Membership No<br/>or 0 for none"]
+        MEMBERUI --> ADDITEMUI["🛒 Add Item Screen<br/>Enter Medicine ID → Qty"]
+        ADDITEMUI --> MOREUI{"Buy More?"}
+        MOREUI -->|"Yes"| ADDITEMUI
+        MOREUI -->|"No"| PAYUI["💳 Select Payment<br/>Cash | Card | Mobile Banking"]
+        PAYUI --> RECEIPTUI["🧾 Receipt Screen<br/>Items, Discounts, VAT,<br/>Net Payable"]
+
+        DISPUI -.->|"back"| CUSTUI
+        SEARCHUI -.->|"back"| CUSTUI
+        RECEIPTUI -.->|"back"| CUSTUI
+    end
+    CUSTUI -->|"4"| MAINUI
+
+    subgraph MGR_FLOW["👨‍💼 MANAGER JOURNEY"]
+        LOGINUI["🔐 MANAGER LOGIN<br/>Username: ____<br/>Password: ____"]
+        LOGINUI -->|"Correct creds"| MGRUI["MANAGER MENU<br/>1. Restock<br/>2. Add New Medicine<br/>3. View Inventory<br/>4. Search Previous Sales<br/>5. Return Medicine<br/>6. Dashboard<br/>7. Logout"]
+
+        MGRUI -->|"1"| R1["📥 Enter Medicine ID<br/>to Restock"]
+        R1 --> R2["📥 Enter Quantity to Add"]
+        R2 -.->|"back"| MGRUI
+
+        MGRUI -->|"2"| A1["➕ Enter New Medicine ID"]
+        A1 --> A2["➕ Enter Name, Category,<br/>Price, Stock"]
+        A2 -.->|"back"| MGRUI
+
+        MGRUI -->|"3"| INVUI["📦 Inventory View<br/>Full list + stock levels"]
+        INVUI -.->|"back"| MGRUI
+
+        MGRUI -->|"4"| S1["🔎 Choose Search Type<br/>Date or Customer Name"]
+        S1 --> S2["🔎 Enter Value<br/>→ Show Matching Sales"]
+        S2 -.->|"back"| MGRUI
+
+        MGRUI -->|"5"| RT1["↩️ Enter Customer Name<br/>+ Medicine ID"]
+        RT1 --> RT2["↩️ Enter Quantity<br/>to Return"]
+        RT2 -.->|"back"| MGRUI
+
+        MGRUI -->|"6"| DASHUI["📊 Dashboard<br/>Best Seller, Top Customer,<br/>Today/Month Sales, Stock"]
+        DASHUI -.->|"back"| MGRUI
+    end
+    LOGINUI -->|"Wrong creds"| MAINUI
+    MGRUI -->|"7"| MAINUI
+
+    style START fill:#90EE90,stroke:#000,stroke-width:2px
+    style MAINUI fill:#87CEEB,stroke:#000,stroke-width:3px
+    style CUST_FLOW fill:#FFFBEA,stroke:#DAA520,stroke-width:2px
+    style MGR_FLOW fill:#EAF4FF,stroke:#4682B4,stroke-width:2px
+    style CUSTUI fill:#FFD700,stroke:#000,stroke-width:2px
+    style LOGINUI fill:#FFB6C6,stroke:#000,stroke-width:2px
+    style MGRUI fill:#87CEEB,stroke:#000,stroke-width:2px
+    style EXITUI fill:#FFB6C6,stroke:#000,stroke-width:2px
+    style RECEIPTUI fill:#00CED1,stroke:#000,stroke-width:2px
+    style MOREUI fill:#FFA500,stroke:#000,stroke-width:2px
 ```
 
 ---
