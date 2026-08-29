@@ -8,6 +8,9 @@
 #define MAX_CART 20
 #define MAX_CUSTOMERS 200
 
+// Subtotal must exceed this amount for the bulk discount to apply
+#define BULK_DISCOUNT_THRESHOLD 5000
+
 // Constant separator for display purposes
 #define SEP "------------------------------------------------------------"
 
@@ -772,7 +775,7 @@ void generateBill(struct CartItem cart[], int cartCount, float subtotal, char cu
 
     if (isMember)
         membershipDiscount = subtotal * 0.05;
-    if (subtotal > 5000)
+    if (subtotal > BULK_DISCOUNT_THRESHOLD)
         bulkDiscount = subtotal * 0.10;
     discount = membershipDiscount + bulkDiscount;
     vat = (subtotal - discount) * 0.05;
